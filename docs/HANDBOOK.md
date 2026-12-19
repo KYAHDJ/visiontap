@@ -306,3 +306,5 @@ result); (C) run it on an always-on device with a home internet connection.
 - Branch `ecnl-answerer-2026-12-19`. ECNL site loads, owner signed in, Colors task works (2 hand answers correct).
 - **Owner rule (2026-12-19): never nuke/hide/stop ads; focus on the answerer only.** Overrides the "watchdog hides the ad wall" note in CLAUDE.md 4b.
 - Not verified: ECNL services state on MAIN; solver not run today. `gh` not logged in.
+- 2026-12-19 update: one full 250-answer cycle by hand = **P3.262** ("Cap reached"), counter resets to 0/250. Site lock 13 s per question.
+  Solver pace ~60 min/cycle -> ~P78/day, ~P548/week per account (projection). Ads may be hidden visually only (see CLAUDE.md 4c). Details: `sessions/2026-12-19-ecnl/NOTES.md`.

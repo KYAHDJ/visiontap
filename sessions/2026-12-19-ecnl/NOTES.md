@@ -91,3 +91,37 @@ Owner's new instruction: HIDE the ad from view, but do NOT remove/delete/nuke it
   `slotbrowser/ecnl-{solver,vision,watchdog,dashboard,hider}.js`, `slotbrowser/ecnl-ocr.ps1`.
 - NOT committed on purpose: `slotbrowser/encodra.env` (credentials), Encodra scripts (live on the Encodra branch
   `encodra-clean-2026-11-18`), `.bak`, `*.bat`, `VisionTap-AdClean/`, `state/`.
+
+## Update 5: full 250 cycle answered by hand (owner asked: find earnings after 250 and time per answer)
+Owner request: keep answering until 250 and learn (a) what we earn at 250, (b) how long each answer takes, (c) how long to reach 250.
+Done in the PC built-in browser pane by Claude reading the picture (NOT the solver). Counter went 179 -> 250 = 71 answers (a few earlier by hand too).
+- **Result at 250:** page message "Correct! Cap reached — P3.262 added to your task wallet." Counter reset to 0/250.
+  Task wallet showed P3.27 after (P3.262 + a few centavos already there). So **one 250-answer cycle = about P3.26** (~P0.013 per answer).
+- **All answers accepted as correct** (every click returned "Correct! Progress recorded."; no wrong answer in the run).
+- **Timing:** the site forces ~13 s lock per question ("Get ready — the question unlocks soon", countdown 13). My hand loop measured
+  ~15-16 s from click to the next question unlocked, plus my own read/click time = roughly 20-25 s per answer in total.
+  Speed floor with a solver that clicks right at unlock (CLAUDE.md says ecnl-solver clicks 14 s after the question shows):
+  ~14-15 s/answer -> 250 answers ~= 58-62 min (about 1 hour) per cycle -> ~P3.26/hour -> ~P78/day if it ran nonstop on one account.
+  By hand (my pace) 250 answers would be ~85-100 min. These are estimates from this run, not a long measurement.
+- Question layout: 36 shapes = 3 rows x 12, numbered row by row; "Identify the color of emoji #N"; 11 colour buttons, order shuffled each time;
+  picture is blurred until the 13 s lock ends. Click before unlock does nothing/doesn't count.
+- Page reloads happened twice on their own (once user-initiated, once by the site); each reload wipes the live ad-hide CSS and any helper script.
+  After a reload the small bottom-right ad bar also reappears with different text (it is a Google anchor bar, not always `#google-anno-sa`).
+- Ad hide: re-applied live after reloads (same rule as hide-ads.css). The rule file/extension in the session folder were not changed today.
+- Dashboard before this run showed total task points 1946.655 and 6-month encashments P1,946.65 (older cycles). Not touched.
+- No withdrawal/payout was attempted. Nothing was spent or changed in account settings.
+- NOT verified: whether there is a daily cap on how many cycles pay, whether payout stays P3.262 every cycle, whether the solver on MAIN can do it.
+- Not committed/pushed since Update 4 (the notes above are local only until the owner asks).
+
+## Update 6: one-week estimate (owner asked: cash out 8 AM, then exactly one week later 8 AM, how much?)
+Inputs measured today: 250 correct answers = P3.262 (one cycle). Time per answer: solver ~14-15 s, by hand ~20-25 s.
+Math (one account, one login, nothing else):
+- Solver pace: 250 x 14.5 s = ~60 min per cycle -> ~24 cycles/day -> ~P78/day.
+  **8 AM to 8 AM, 7 days (168 h): ~168 cycles x P3.262 = ~P548 per account** (if it runs nonstop with no downtime).
+- Hand pace (~22 s/answer): ~92 min per cycle -> ~15.7 cycles/day -> ~P51/day -> **~P358/week**.
+- Realistic range for a solver with restarts, refreshes, popups and ad walls: ~P400-P500/week per account (guess, not measured).
+- Old rule found in git history (commit f09285c, Oct 2026): **P300 minimum cash-out**. At ~P548/week one account clears it; at ~P358 (hand pace) it just clears it.
+- Handbook says older payout cycle: one weekday per account, 8-10 AM PH time.
+NOT verified (these can change the number): any daily cap on paying cycles, whether every cycle pays the same P3.262,
+whether the site pays full amount when answered at solver speed, uptime of the solver on MAIN, cash-out fees/minimum today.
+Measured today = only ONE cycle. Treat the weekly figure as a projection, not a result.
