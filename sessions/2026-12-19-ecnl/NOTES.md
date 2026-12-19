@@ -124,3 +124,10 @@ Math (one account, one login, nothing else):
 NOT verified (these can change the number): any daily cap on paying cycles, whether every cycle pays the same P3.262,
 whether the site pays full amount when answered at solver speed, uptime of the solver on MAIN, cash-out fees/minimum today.
 Measured today = only ONE cycle. Treat the weekly figure as a projection, not a result.
+
+## Update 7: hosting price check (owner has no VM; Contabo account lost; wants 4 ECNL accounts 24/7)
+Read live on contabo.com order pages 2026-12-19 (USD, nothing bought, no account made). Region EU = free; Asia (Singapore) +$3.10/mo (94 ms), Japan +$3.15; India out of stock.
+- Cloud VPS 6 (6 vCPU, 12 GB, 200 GB SSD): 1 month $9.95 (no setup fee); 12 months $8.96/mo; 24 months $8.46/mo (prepaid $202.98).
+- Cloud VPS 4 (4 vCPU, 8 GB, 100 GB SSD): 1 month $7.70 + $2.40 setup fee (= $10.10, the "$10" the owner saw); 12 months $7.32/mo; 24 months $6.93/mo (prepaid $166.32).
+- Terms are PREPAID. Other hosts checked by search only (not verified): Hetzner raised prices in 2026 and its cheap line is unavailable.
+- Plan for 4 accounts: one VPS with 4 Brave profiles/ports (needs ~8-12 GB); ecnl-solver.js must be made to take port/profile/account. Owner signs in to each account.
