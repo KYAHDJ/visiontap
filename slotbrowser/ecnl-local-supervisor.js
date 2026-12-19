@@ -60,11 +60,16 @@ function startSolver() {
 }
 
 // ---- 3) keep Windows awake (only while this program runs; changes no setting)
+// ONE shared keep-awake for all accounts: the first supervisor starts it (detached, pid in state/ecnl-awake.pid); the others reuse it.
+// It ends by itself when no supervisor is running any more.
 let awake = null;
+const AWAKE_PID = path.join(STATE_DIR, '..', 'ecnl-awake.pid');
 function keepAwake() {
-  const ps = "Add-Type -Namespace W -Name P -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; [W.P]::SetThreadExecutionState(0x80000001) | Out-Null; while($true){ Start-Sleep -Seconds 30; [W.P]::SetThreadExecutionState(0x80000001) | Out-Null }";
-  awake = spawn('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { stdio: 'ignore' });
-  awake.on('exit', () => { awake = null; });
+  try { const pid = Number(fs.readFileSync(AWAKE_PID, 'utf8')); if (pid) { process.kill(pid, 0); return; } } catch (_) {}
+  const ps = "Add-Type -Namespace W -Name P -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while($true){ [W.P]::SetThreadExecutionState([uint32]2147483649) | Out-Null; Start-Sleep -Seconds 30; if(-not (Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'ecnl-local-supervisor' })){ break } }";
+  awake = spawn('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { stdio: 'ignore', windowsHide: true });
+  awake.unref(); try { fs.writeFileSync(AWAKE_PID, String(awake.pid)); } catch (_) {}
+  log('keep-awake started (shared, pid ' + awake.pid + ')');
 }
 
 // ---- 4) page check (hide ads visually, close stray popup tabs, detect block/login/check)
@@ -101,9 +106,9 @@ async function look() {
 }
 
 (async () => {
-  log('ecnl local supervisor started'); keepAwake();
+  log('ecnl local supervisor started'); keepAwake(); setInterval(keepAwake, 60000);   // re-check every minute: if the shared one died (or its owner stopped), this account starts it
   let portDownSince = 0, lastRefresh = 0, noTaskSince = 0, blockedSince = 0, blockedIdx = 0, okSince = 0, lastSolverKick = 0, lastBrowserStart = 0;
-  const bye = () => { try { if (awake) awake.kill(); } catch (_) {} process.exit(0); };
+  const bye = () => { process.exit(0); };
   process.on('SIGINT', bye); process.on('SIGTERM', bye);
   for (;;) {
     const now = Date.now();

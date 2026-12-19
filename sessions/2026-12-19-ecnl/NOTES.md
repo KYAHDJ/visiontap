@@ -140,3 +140,9 @@ Solver fixes today (ecnl-solver.js): (1) digit template reader accepts a clear w
 Results so far (not final): A1 ran ~1 h, A2 ran ~25 min; no wrong answers on either; ~15.7-16 s per answer; site blocks lasted 4-6 s and cleared by themselves (no refresh needed). A2 completed a cycle: counter reset and wallet read 3.08 (A1 wallet reads 3.27) - these are the page's numbers, pay per cycle may differ per account; NOT verified as cash.
 Memory: 7.7 GB laptop, ~0.5 GB free with 2 accounts + this app -> 2 accounts is the limit here.
 Owner rule kept: the assistant never types passwords; the owner signed in to A1 and A2 himself in each window.
+
+## Update 9: local run results after ~3.5 h (A1 + A2), keep-awake bug fixed
+- Found + fixed: the Windows keep-awake call never worked before (PowerShell read 0x80000001 as a negative number; fixed with [uint32]2147483649). Now ONE shared keep-awake for all accounts (pid in state/ecnl-awake.pid, started non-detached by a supervisor, each supervisor re-checks every minute). Launcher staggers account starts by 3.5 s.
+- Payouts seen on the site ("Cap reached - P... added to your task wallet"): A1 3.27 (first, earlier), then 3.045, then ~3.03; A2 3.08, then ~3.11. So about P3.0-3.3 per 250-answer cycle, not a fixed P3.262. Wallet numbers are what the PAGE shows, not confirmed cash-outs.
+- ~3.5 h, two accounts: 0 wrong answers, ~16 s/answer, site blocks of 4-6 s cleared by themselves, ONE stuck-page refresh (A2, "no question for 3 min" -> refreshed -> recovered). Free RAM with 2 accounts ~0.5 GB (7.7 GB laptop).
+- Hidden programs per account: supervisor (node) + answerer (node) + Brave; plus 1 shared keep-awake PowerShell.

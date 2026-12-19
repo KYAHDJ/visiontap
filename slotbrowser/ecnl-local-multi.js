@@ -43,6 +43,7 @@ function start(n, grid) {
     if (old && alive(old.pid)) { console.log(`${a.name}: already running (supervisor ${old.pid})`); continue; }
     const need = (i === 0 && !old) ? PER_ACCOUNT_MB : PER_ACCOUNT_MB;
     if (!process.env.VT_FORCE && !browserUp(a.port) && freeMB - started * PER_ACCOUNT_MB < need) { console.log(`${a.name}: NOT started - only ${Math.round(freeMB - started * PER_ACCOUNT_MB)} MB free, needs about ${need} MB (close other programs, or set VT_FORCE=1)`); continue; }
+    if (started > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3500);   // stagger so the accounts share ONE keep-awake
     fs.mkdirSync(a.dir, { recursive: true });
     const dg = path.join(a.dir, 'digits.json'), src = path.join(ROOT, 'ecnl', 'digits.json');
     if (i > 0 && !fs.existsSync(dg) && fs.existsSync(src)) fs.copyFileSync(src, dg);   // share the learned digit shapes
@@ -75,6 +76,7 @@ function stop(withBrowsers) {
     if (alive(r.pid)) { try { execFileSync('taskkill', ['/PID', String(r.pid), '/T', '/F'], { stdio: 'ignore' }); console.log(`${name}: supervisor + answerer stopped`); } catch (_) {} }
     if (withBrowsers) { try { execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='brave.exe'" | Where-Object { $_.CommandLine -like '*remote-debugging-port=${r.port} *' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { stdio: 'ignore' }); console.log(`${name}: browser closed`); } catch (_) {} }
   }
+  try { const k = Number(fs.readFileSync(path.join(ROOT, 'ecnl-awake.pid'), 'utf8')); if (k) { execFileSync('taskkill', ['/PID', String(k), '/T', '/F'], { stdio: 'ignore' }); console.log('keep-awake stopped'); } fs.unlinkSync(path.join(ROOT, 'ecnl-awake.pid')); } catch (_) {}
   fs.writeFileSync(MULTI, JSON.stringify({ accounts: {} }));
 }
 
