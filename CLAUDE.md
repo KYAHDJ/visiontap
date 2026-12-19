@@ -76,5 +76,9 @@ Do not touch `main`. Save work on a new branch and push only when the owner asks
 checklists. Keep it updated in the same session whenever something changes.
 
 ## 4c. Owner rule 2026-12-19: ADS
-- **Do not nuke, hide, block or stop ads.** Focus only on the answerer. This overrides the ad-hiding note in 4b.
+- **Never remove, block or stop ads.** Focus only on the answerer. Overrides the ad-hiding note in 4b.
+- **Exception, owner asked later the same day:** ads may be hidden VISUALLY ONLY (CSS opacity 0 + pointer-events none).
+  They stay in the page and keep loading. Rule: `sessions/2026-12-19-ecnl/hide-ads.css`
+  (extension: `sessions/2026-12-19-ecnl/ecnl-ad-hide-ext/`, not installed anywhere yet).
 - Today's record: `sessions/2026-12-19-ecnl/NOTES.md` (branch `ecnl-answerer-2026-12-19`).
+- 2026-12-19 result: 250 correct answers = P3.262 (one cycle); ~14-15 s/answer with a solver (13 s site lock).

@@ -111,7 +111,6 @@ Done in the PC built-in browser pane by Claude reading the picture (NOT the solv
 - Dashboard before this run showed total task points 1946.655 and 6-month encashments P1,946.65 (older cycles). Not touched.
 - No withdrawal/payout was attempted. Nothing was spent or changed in account settings.
 - NOT verified: whether there is a daily cap on how many cycles pay, whether payout stays P3.262 every cycle, whether the solver on MAIN can do it.
-- Not committed/pushed since Update 4 (the notes above are local only until the owner asks).
 
 ## Update 6: one-week estimate (owner asked: cash out 8 AM, then exactly one week later 8 AM, how much?)
 Inputs measured today: 250 correct answers = P3.262 (one cycle). Time per answer: solver ~14-15 s, by hand ~20-25 s.
