@@ -76,7 +76,7 @@ const SNAP = `(()=>{const img=document.querySelector('img[alt^="Task question"]'
 
 function ocr1(file) {   // Windows: built-in OCR via PowerShell. Linux: tesseract (one text line). Empty text if neither exists.
   const cmd = process.platform === 'win32' ? ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', OCR_PS1, '-Path', file]] : ['tesseract', [file, 'stdout', '--psm', '7']];
-  return new Promise(res => execFile(cmd[0], cmd[1], { timeout: 30000, env: Object.assign({}, process.env, { OMP_THREAD_LIMIT: '1' }) }, (e, out) => res(e ? '' : String(out))));
+  return new Promise(res => execFile(cmd[0], cmd[1], { windowsHide: true, timeout: 30000, env: Object.assign({}, process.env, { OMP_THREAD_LIMIT: '1' }) }, (e, out) => res(e ? '' : String(out))));
 }
 async function ocr(file) { let t = await ocr1(file); if (!t.trim()) { await sleep(300); t = await ocr1(file); } return t; }
 const numFrom = (txt, re) => { const m = String(txt).match(re); return m ? Number(m[1]) : null; };

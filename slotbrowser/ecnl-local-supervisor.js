@@ -41,7 +41,7 @@ const portUp = () => new Promise(res => { const req = http.get(CDP + '/json/vers
 function startBrowser() {
   sup.browserStarts++; log(`starting Brave (port ${PORT}, profile ${PROFILE})`);
   fs.mkdirSync(PROFILE, { recursive: true });
-  const p = spawn(BRAVE, [`--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1', `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', ...(WIN.length === 4 ? [`--window-position=${WIN[0]},${WIN[1]}`, `--window-size=${WIN[2]},${WIN[3]}`] : ['--window-size=900,950']), TASK_URL], { detached: true, stdio: 'ignore' });
+  const p = spawn(BRAVE, [`--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1', `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', ...(WIN.length === 4 ? [`--window-position=${WIN[0]},${WIN[1]}`, `--window-size=${WIN[2]},${WIN[3]}`] : ['--window-size=900,950']), ...(WIN.length === 4 ? [`--app=${TASK_URL}`] : [TASK_URL])], { detached: true, stdio: 'ignore' });
   p.unref();
 }
 
@@ -51,7 +51,7 @@ function startSolver() {
   if (solver || solverStop) return;
   sup.solverStarts++; solverStartedAt = Date.now(); log("starting the answerer (ecnl-solver.js)");
   const out = fs.openSync(path.join(STATE_DIR, 'solver.out.log'), 'a');
-  solver = spawn(process.execPath, [path.join(__dirname, 'ecnl-solver.js')], { stdio: ['ignore', out, out], env: Object.assign({}, process.env, { VT_ECNL_CDP: CDP, VT_ECNL_STATE_DIR: STATE_DIR }) });
+  solver = spawn(process.execPath, [path.join(__dirname, 'ecnl-solver.js')], { windowsHide: true, stdio: ['ignore', out, out], env: Object.assign({}, process.env, { VT_ECNL_CDP: CDP, VT_ECNL_STATE_DIR: STATE_DIR }) });
   solver.on('exit', code => {
     solver = null; sup.solverExit = code; log(`answerer exited with code ${code}`);
     if (code === 2 || code === 3) { solverStop = true; sup.state = 'needs_owner'; sup.note = `answerer stopped on purpose (exit ${code}) - see ecnl_answers.log`; log('NOT restarting: the answerer asked for the owner'); }

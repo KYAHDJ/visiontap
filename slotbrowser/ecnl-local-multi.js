@@ -19,19 +19,21 @@ const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } c
 
 function workArea() {
   try {
-    const out = execFileSync('powershell', ['-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $a=[System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; "$($a.Left),$($a.Top),$($a.Width),$($a.Height)"'], { encoding: 'utf8' }).trim();
+    const out = execFileSync('powershell', ['-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $a=[System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; "$($a.Left),$($a.Top),$($a.Width),$($a.Height)"'], { windowsHide: true, encoding: 'utf8' }).trim();
     const [x, y, w, h] = out.split(',').map(Number); if (w > 400 && h > 300) return { x, y, w, h };
   } catch (_) {}
   return { x: 0, y: 0, w: 1920, h: 1040 };
 }
 function slot(i, n, area) {
   // phone layout: n tall windows side by side, each full height (portrait, like a phone)
-  const cw = Math.max(516, Math.floor(area.w / n));   // 516 = narrowest window Brave allows
-  return [area.x + i * cw, area.y, cw, area.h];
+  const cw = Math.max(300, Math.floor(area.w / n));   // app-style windows (no tabs/address bar) can be as narrow as 340
+  // when n windows do not fit they are spread evenly left to right (same top + height) and overlap a little
+  const x = (n > 1 && n * cw > area.w) ? Math.round(i * (area.w - cw) / (n - 1)) : i * cw;
+  return [area.x + x, area.y, cw, area.h];
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
 
-const browserUp = port => { try { execFileSync('curl', ['-s', '-m', '2', `http://127.0.0.1:${port}/json/version`], { stdio: 'pipe' }); return true; } catch (_) { return false; } };
+const browserUp = port => { try { execFileSync('curl', ['-s', '-m', '2', `http://127.0.0.1:${port}/json/version`], { windowsHide: true, stdio: 'pipe' }); return true; } catch (_) { return false; } };
 function start(n, grid) {
   n = Math.max(1, Math.min(MAX, n || 1)); grid = Math.max(n, Math.min(MAX, grid || n));   // grid = how many tiles to cut the screen into (so 1 account can already sit in its own quarter)
   const area = workArea(), reg = readJson(MULTI) || { accounts: {} };
@@ -73,10 +75,10 @@ function status() {
 function stop(withBrowsers) {
   const reg = readJson(MULTI) || { accounts: {} };
   for (const [name, r] of Object.entries(reg.accounts)) {
-    if (alive(r.pid)) { try { execFileSync('taskkill', ['/PID', String(r.pid), '/T', '/F'], { stdio: 'ignore' }); console.log(`${name}: supervisor + answerer stopped`); } catch (_) {} }
-    if (withBrowsers) { try { execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='brave.exe'" | Where-Object { $_.CommandLine -like '*remote-debugging-port=${r.port} *' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { stdio: 'ignore' }); console.log(`${name}: browser closed`); } catch (_) {} }
+    if (alive(r.pid)) { try { execFileSync('taskkill', ['/PID', String(r.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); console.log(`${name}: supervisor + answerer stopped`); } catch (_) {} }
+    if (withBrowsers) { try { execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='brave.exe'" | Where-Object { $_.CommandLine -like '*remote-debugging-port=${r.port} *' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`], { windowsHide: true, stdio: 'ignore' }); console.log(`${name}: browser closed`); } catch (_) {} }
   }
-  try { const k = Number(fs.readFileSync(path.join(ROOT, 'ecnl-awake.pid'), 'utf8')); if (k) { execFileSync('taskkill', ['/PID', String(k), '/T', '/F'], { stdio: 'ignore' }); console.log('keep-awake stopped'); } fs.unlinkSync(path.join(ROOT, 'ecnl-awake.pid')); } catch (_) {}
+  try { const k = Number(fs.readFileSync(path.join(ROOT, 'ecnl-awake.pid'), 'utf8')); if (k) { execFileSync('taskkill', ['/PID', String(k), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); console.log('keep-awake stopped'); } fs.unlinkSync(path.join(ROOT, 'ecnl-awake.pid')); } catch (_) {}
   fs.writeFileSync(MULTI, JSON.stringify({ accounts: {} }));
 }
 
