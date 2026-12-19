@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "ECNL Ad Hide (visual only)",
+  "version": "1.0",
+  "description": "Hides ads visually on ecnlmediamarket.com. Does not remove, block or stop them.",
+  "content_scripts": [
+    {
+      "matches": ["https://ecnlmediamarket.com/*", "https://*.ecnlmediamarket.com/*"],
+      "css": ["hide-ads.css"],
+      "run_at": "document_start"
+    }
+  ]
+}

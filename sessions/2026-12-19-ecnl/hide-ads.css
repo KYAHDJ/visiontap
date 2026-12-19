@@ -1,0 +1,6 @@
+/* Owner-approved 2026-12-19: HIDE ads visually only. Elements stay in the page (not removed, not blocked). */
+ins.adsbygoogle,
+#google-anno-sa {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
