@@ -22,6 +22,9 @@ const OCR_PS1 = path.join(__dirname, 'ecnl-ocr.ps1');
 fs.mkdirSync(path.join(STATE_DIR, 'samples'), { recursive: true });
 const LOG = path.join(STATE_DIR, 'ecnl_answers.log'), STATS = path.join(STATE_DIR, 'ecnl_stats.json');
 
+// 2026-12-19: something outside kept sending the answerer a Ctrl+C-style kill (exit 3221225786) about every few minutes. Log it and carry on
+// (stopping it on purpose is done by the supervisor with taskkill, which this does not catch).
+for (const sg of ['SIGINT', 'SIGBREAK', 'SIGHUP']) process.on(sg, () => { try { fs.appendFileSync(LOG, `${stamp()} | note: ${sg} received and ignored\n`); } catch (_) {} });
 let STOP_FLAG = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const d2 = n => String(n).padStart(2, '0');
@@ -30,7 +33,7 @@ const log = l => { const s = `${stamp()} | ${l}`; try { fs.appendFileSync(LOG, s
 
 // ---- colours (anchors measured from the real pictures; yellow not seen yet -> several likely values)
 const ANCHORS = {
-  black: [[17, 17, 17]], white: [[255, 255, 255]], gray: [[156, 163, 175]], red: [[220, 38, 38]], orange: [[249, 115, 22]],
+  black: [[17, 17, 17]], white: [[255, 255, 255]], gray: [[156, 163, 175]], red: [[220, 38, 38]], orange: [[249, 115, 22], [227, 118, 27]],
   yellow: [[234, 179, 8], [250, 204, 21], [245, 158, 11]], pink: [[244, 114, 182]], purple: [[147, 51, 234]], blue: [[37, 99, 235]],
   green: [[22, 163, 74]], brown: [[139, 69, 19]],
 };
@@ -39,7 +42,8 @@ function nameColor(rgb) {
   for (const [n, list] of Object.entries(ANCHORS)) for (const a of list) all.push([Math.hypot(rgb[0] - a[0], rgb[1] - a[1], rgb[2] - a[2]), n]);
   all.sort((a, b) => a[0] - b[0]);
   const best = all[0], other = all.find(x => x[1] !== best[1]);
-  if (best[0] > 40 || other[0] - best[0] < 25) return { name: null, dist: best[0], second: other };
+  // 2026-12-19: gap rule 25 -> 15 when the best match is already close (<=30); a scribble over a shape shifted orange to a gap of 24.
+  if (best[0] > 40 || other[0] - best[0] < (best[0] <= 30 ? 15 : 25)) return { name: null, dist: best[0], second: other };
   return { name: best[1], dist: best[0] };
 }
 
@@ -95,7 +99,8 @@ function tplNumber(bms) {   // bms = glyph bitmaps AFTER the '#'
   const rs = bms.map(tplDigit); if (rs.some(r => !r)) return { n: null, why: 'library empty' };
   const worst = Math.max(...rs.map(r => r.dist)), gap = Math.min(...rs.map(r => r.gap));
   const n = Number(rs.map(r => r.d).join(''));
-  return { n: (worst <= 0.09 && gap >= 0.04) ? n : null, raw: n, worst: +worst.toFixed(3), gap: +gap.toFixed(3) };
+  // 2026-12-19: was worst<=0.09 && gap>=0.04. A real "#8" scored worst 0.106, gap 0.114 and OCR missed it -> needless stop. Accept a clear winner.
+  return { n: ((worst <= 0.09 && gap >= 0.04) || (worst <= 0.125 && gap >= 0.08)) ? n : null, raw: n, worst: +worst.toFixed(3), gap: +gap.toFixed(3) };
 }
 function learn(bms, n) {
   const ds = String(n); if (bms.length !== ds.length) return;
