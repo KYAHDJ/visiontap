@@ -42,3 +42,7 @@ All 4 accounts running and answering on desktop 2, 340 px windows, hidden helper
 - A2-A4 were signed in by the owner; if any shows `login_required`, tell the owner.
 - Handbook still contains Encodra material (owner said only ECNL matters); remove only if the owner asks.
 - Owner style: short plain answers, no lectures, no "cheating" talk, do what he asks, report honestly what is verified vs not. He sometimes types in capitals and wants things "clean": no cmd/PowerShell windows visible.
+
+## 7. Update 2026-12-20 21:07 - two more fixes (commit after fb09c6b)
+- `ecnl-vision.js`: scribbles can glue a shape to a line so it is rejected as "too big" (picture then read as 34 shapes, rows 12,12,10 -> answerer stopped, exit 3). Fallback: when two rows have 12 shapes and the third 9-11, the missing spots are filled from the column spacing of the full rows (every found item must match a column, else no guess). Tested on the failing sample (now 36, #31 = orange, correct) and 25 older samples (no regression). Cells carry `filled:true`.
+- `ecnl-local-supervisor.js`: an on-purpose answerer stop (exit 3 = unclear picture/colour/number, exit 2 = site said wrong) no longer stops the account for good: it reloads the page (new question) and restarts the answerer after 20 s; budget per hour = 8 x exit 3 and 3 x exit 2, beyond that it waits for the owner (state needs_owner). Log line: "answerer stopped on purpose ... new question + restart".

@@ -31,12 +31,29 @@ module.exports = String.raw`
   // rows: cluster by cy
   comps.sort((a,b) => a.cy - b.cy);
   const rows = []; for (const c of comps) { const r = rows[rows.length-1]; if (r && Math.abs(c.cy - r.cy) < 45) { r.items.push(c); r.cy = r.items.reduce((s,k)=>s+k.cy,0)/r.items.length; } else rows.push({ cy: c.cy, items: [c] }); }
+  // 2026-12-20 fallback: pencil scribbles can glue a shape to a line so it is rejected as too big (picture then shows 34 shapes). If two rows are complete (12) and
+  // the third has 9-11, fill the missing spots from the column spacing of the complete rows (nearest-column match, every found item must fit a column).
+  let filled = 0;
+  if (rows.length === 3) {
+    const full = rows.filter(r => r.items.length === 12);
+    if (full.length >= 2) {
+      full.forEach(r => r.items.sort((p, q) => p.cx - q.cx));
+      const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+      const expX = []; for (let i = 0; i < 12; i++) expX.push(med(full.map(r => r.items[i].cx)));
+      for (const r of rows) { if (r.items.length < 9 || r.items.length > 11) continue;
+        const left = r.items.slice().sort((p, q) => p.cx - q.cx), out = []; let ok = true;
+        for (let i = 0; i < 12; i++) { const k = left.findIndex(c => Math.abs(c.cx - expX[i]) < 40);
+          if (k >= 0) out.push(left.splice(k, 1)[0]); else out.push({ cx: expX[i], cy: r.cy, filled: true }); }
+        if (left.length) ok = false;   // an item that fits no column -> do not guess
+        if (ok) { filled += out.filter(c => c.filled).length; r.items = out; } }
+    }
+  }
   const cells = [];
   for (let ri = 0; ri < rows.length; ri++) { rows[ri].items.sort((a,b) => a.cx - b.cx);
     for (const c of rows[ri].items) { // median colour of a 9x9 patch at the centre
       const rs = [], gs = [], bs = []; for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const p = px(Math.round(c.cx)+dx, Math.round(c.cy)+dy); rs.push(p[0]); gs.push(p[1]); bs.push(p[2]); }
       const med = a => a.sort((p,q)=>p-q)[a.length>>1];
-      cells.push({ row: ri, x: Math.round(c.cx), y: Math.round(c.cy), rgb: [med(rs), med(gs), med(bs)] }); } }
+      cells.push({ row: ri, x: Math.round(c.cx), y: Math.round(c.cy), rgb: [med(rs), med(gs), med(bs)], filled: !!c.filled }); } }
   // ---- badge: gold box in the lower part
   let bx1 = 1e9, bx2 = -1, by1 = 1e9, by2 = -1;
   for (let y = Math.round(H*0.70); y < H; y++) for (let x = 0; x < W; x++) { const [r,g,b] = px(x,y); if (r > 180 && r < 240 && g > 150 && g < 200 && b < 90) { if (x<bx1)bx1=x; if(x>bx2)bx2=x; if(y<by1)by1=y; if(y>by2)by2=y; } }
@@ -59,5 +76,5 @@ module.exports = String.raw`
       for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) { const [r,g2,b] = px(x,y); tot++; if (0.299*r+0.587*g2+0.114*b < 110) dark++; }
       out.push(tot ? +(dark/tot).toFixed(2) : 0); }
     return { w: gw, h: gh, bm: out }; });
-  return JSON.stringify({ W, H, count: cells.length, rowCounts: rows.map(r => r.items.length), cells, badge: { x1: bx1, x2: bx2, y1: by1, y2: by2 }, glyphs: bm.map(g => ({ w: g.w, h: g.h })), bm: bm.map(g => g.bm) });
+  return JSON.stringify({ W, H, filled, count: cells.length, rowCounts: rows.map(r => r.items.length), cells, badge: { x1: bx1, x2: bx2, y1: by1, y2: by2 }, glyphs: bm.map(g => ({ w: g.w, h: g.h })), bm: bm.map(g => g.bm) });
 })`;

@@ -64,7 +64,7 @@ function ensureGuardian() {
 }
 
 // ---- 2) answerer
-let solver = null, solverStop = false, solverStartedAt = 0;
+let solver = null, solverStop = false, solverStartedAt = 0, stopTimes = [], reloadRequested = false;
 function startSolver() {
   if (solver || solverStop) return;
   sup.solverStarts++; solverStartedAt = Date.now(); log("starting the answerer (ecnl-solver.js)");
@@ -72,7 +72,14 @@ function startSolver() {
   solver = spawn(process.execPath, [path.join(__dirname, 'ecnl-solver.js')], { windowsHide: true, stdio: ['ignore', out, out], env: Object.assign({}, process.env, { VT_ECNL_CDP: CDP, VT_ECNL_STATE_DIR: STATE_DIR }) });
   solver.on('exit', code => {
     solver = null; sup.solverExit = code; log(`answerer exited with code ${code}`);
-    if (code === 2 || code === 3) { solverStop = true; sup.state = 'needs_owner'; sup.note = `answerer stopped on purpose (exit ${code}) - see ecnl_answers.log`; log('NOT restarting: the answerer asked for the owner'); }
+    if (code === 2 || code === 3) {
+      // 3 = picture/colour/number unclear (it skipped instead of guessing), 2 = the site said an answer was wrong. Auto-recover with a budget so a rare odd picture
+      // does not stop the account for good: reload the page (new question) and restart the answerer. Too many in a short time -> wait for the owner.
+      const now = Date.now(); stopTimes = stopTimes.filter(t => now - t.at < 3600000); stopTimes.push({ at: now, code });
+      const n3 = stopTimes.filter(t => t.code === 3).length, n2 = stopTimes.filter(t => t.code === 2).length;
+      if (n3 <= 8 && n2 <= 3) { log(`answerer stopped on purpose (exit ${code}) -> new question + restart in 20 s (${n3} x exit 3, ${n2} x exit 2 in the last hour)`); reloadRequested = true; setTimeout(startSolver, 20000); }
+      else { solverStop = true; sup.state = 'needs_owner'; sup.note = `answerer stopped on purpose too often (exit ${code}) - see ecnl_answers.log`; log('NOT restarting: too many on-purpose stops in the last hour, the answerer asks for the owner'); }
+    }
     saveSup();
   });
 }
@@ -140,6 +147,7 @@ async function look() {
     const l = await look();
     if (!l || l.none) { sup.state = 'cannot_look'; saveSup(); if (!cannotLookSince) cannotLookSince = now; else if (now - cannotLookSince > 120000) { cannotLookSince = 0; killBrowser('browser did not answer for 2 min'); } if (l && l.browser) await l.browser.close().catch(() => {}); await sleep(5000); continue; }
     cannotLookSince = 0;
+    if (reloadRequested) { reloadRequested = false; await hardReload(l.page); await l.browser.close().catch(() => {}); await sleep(4000); continue; }
     const s = l.snap, st = readStats(); let wait = 5000;
     try {
       if (s.login) { sup.state = 'login_required'; sup.note = 'waiting for the owner to sign in'; noTaskSince = 0; }
