@@ -59,6 +59,14 @@ function start(n, grid) {
     started++; console.log(`${a.name}: started (supervisor ${p.pid}, port ${a.port}, window ${win.join(',')}) - sign in to ECNL in that window`);
   }
   fs.writeFileSync(MULTI, JSON.stringify(reg, null, 1));
+  startGuardian();
+}
+
+function startGuardian() {   // the safety net: watches all accounts and repairs them (see ecnl-guardian.js)
+  try { const pid = Number(fs.readFileSync(path.join(ROOT, 'ecnl-guardian.pid'), 'utf8')); if (pid && alive(pid)) { console.log('guardian: already running'); return; } } catch (_) {}
+  const out = fs.openSync(path.join(ROOT, 'ecnl-guardian.out.txt'), 'a');
+  spawn(process.execPath, [path.join(__dirname, 'ecnl-guardian.js')], { detached: true, windowsHide: true, stdio: ['ignore', out, out] }).unref();
+  console.log('guardian: started');
 }
 
 function status() {
@@ -73,6 +81,7 @@ function status() {
 }
 
 function stop(withBrowsers) {
+  try { const g = Number(fs.readFileSync(path.join(ROOT, 'ecnl-guardian.pid'), 'utf8')); if (g) { execFileSync('taskkill', ['/PID', String(g), '/F'], { stdio: 'ignore', windowsHide: true }); console.log('guardian stopped'); } fs.unlinkSync(path.join(ROOT, 'ecnl-guardian.pid')); } catch (_) {}   // first, so it cannot restart what we stop
   const reg = readJson(MULTI) || { accounts: {} };
   for (const [name, r] of Object.entries(reg.accounts)) {
     if (alive(r.pid)) { try { execFileSync('taskkill', ['/PID', String(r.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); console.log(`${name}: supervisor + answerer stopped`); } catch (_) {} }

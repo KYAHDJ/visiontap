@@ -38,11 +38,29 @@ const readStats = () => { try { return JSON.parse(fs.readFileSync(STATS_FILE, 'u
 const portUp = () => new Promise(res => { const req = http.get(CDP + '/json/version', { timeout: 3000 }, r => { r.resume(); res(r.statusCode === 200); }); req.on('error', () => res(false)); req.on('timeout', () => { req.destroy(); res(false); }); });
 
 // ---- 1) browser
+// memory savers (2026-12-20: 4 accounts starved a 7.7 GB laptop): fewer processes (no per-ad-iframe process), smaller JS heap. Ads still load; nothing is blocked.
+const LOW_MEM = ['--enable-low-end-device-mode', '--disable-features=site-per-process,IsolateOrigins', '--disable-site-isolation-trials', '--renderer-process-limit=2', '--js-flags=--max-old-space-size=384'];
 function startBrowser() {
   sup.browserStarts++; log(`starting Brave (port ${PORT}, profile ${PROFILE})`);
   fs.mkdirSync(PROFILE, { recursive: true });
-  const p = spawn(BRAVE, [`--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1', `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', ...(WIN.length === 4 ? [`--window-position=${WIN[0]},${WIN[1]}`, `--window-size=${WIN[2]},${WIN[3]}`] : ['--window-size=900,950']), ...(WIN.length === 4 ? [`--app=${TASK_URL}`] : [TASK_URL])], { detached: true, stdio: 'ignore' });
+  const p = spawn(BRAVE, [`--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1', `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', ...LOW_MEM, ...(WIN.length === 4 ? [`--window-position=${WIN[0]},${WIN[1]}`, `--window-size=${WIN[2]},${WIN[3]}`] : ['--window-size=900,950']), ...(WIN.length === 4 ? [`--app=${TASK_URL}`] : [TASK_URL])], { detached: true, stdio: 'ignore' });
   p.unref();
+}
+
+// close this account's Brave completely (the loop below then starts a fresh one). 5 min cooldown. Used when the page is stuck / unreachable.
+let lastKill = 0;
+function killBrowser(why) {
+  if (Date.now() - lastKill < 300000) return; lastKill = Date.now();
+  log('RESTARTING BROWSER: ' + why); sup.browserKills = (sup.browserKills || 0) + 1;
+  const ps = "Get-CimInstance Win32_Process -Filter \"Name='brave.exe'\" | Where-Object { $_.CommandLine -like '*remote-debugging-port=" + PORT + " *' } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }";
+  try { spawn('powershell', ['-NoProfile', '-Command', ps], { stdio: 'ignore', windowsHide: true }).unref(); } catch (_) {}
+}
+async function hardReload(page) { try { const cs = await page.context().newCDPSession(page); await cs.send('Page.reload', { ignoreCache: true }); await cs.detach().catch(() => {}); } catch (_) { await page.goto(TASK_URL, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); } }
+// the guardian (ecnl-guardian.js) watches all accounts; every supervisor makes sure it is running
+const GUARD_PID = path.join(STATE_DIR, '..', 'ecnl-guardian.pid');
+function ensureGuardian() {
+  try { const pid = Number(fs.readFileSync(GUARD_PID, 'utf8')); if (pid) { process.kill(pid, 0); return; } } catch (_) {}
+  try { const out = fs.openSync(path.join(STATE_DIR, '..', 'ecnl-guardian.out.txt'), 'a'); spawn(process.execPath, [path.join(__dirname, 'ecnl-guardian.js')], { detached: true, windowsHide: true, stdio: ['ignore', out, out] }).unref(); log('guardian started by this supervisor'); } catch (e) { log('could not start guardian: ' + e.message); }
 }
 
 // ---- 2) answerer
@@ -80,7 +98,7 @@ const PAGE_JS = `(()=>{try{
  return JSON.stringify({url:location.href,hasTask:!!document.querySelector('img[alt^="Task question"]'),
   blocked:/just a moment|attention required|access denied|error 10\\d\\d|too many requests|temporarily unavailable|bad gateway|service unavailable|ERR_/i.test(head),
   human:/verify you are human|performing security verification|checking your browser/i.test(head),
-  login:/\\/(login|auth|signin|sign-in|register)/i.test(location.pathname)})
+  login:/\\/(login|auth|signin|sign-in|register)/i.test(location.pathname),adwall:/ad ?blocker detected|ad provider didn.t load/i.test(t.slice(0,3000))})
 }catch(e){return JSON.stringify({err:String(e)})}})()`;
 let placed = false;
 async function placeWindow(ctx, page) {
@@ -89,7 +107,7 @@ async function placeWindow(ctx, page) {
 }
 async function look() {
   let browser;
-  try { browser = await chromium.connectOverCDP(CDP, { timeout: 6000 }); } catch (_) { return null; }
+  try { browser = await chromium.connectOverCDP(CDP, { timeout: 20000 }); } catch (_) { return null; }
   try {
     const ctx = browser.contexts()[0]; const all = ctx.pages();
     const main = all.find(x => /ecnlmediamarket\.com/.test(x.url())) || all[0];
@@ -106,8 +124,8 @@ async function look() {
 }
 
 (async () => {
-  log('ecnl local supervisor started'); keepAwake(); setInterval(keepAwake, 60000);   // re-check every minute: if the shared one died (or its owner stopped), this account starts it
-  let portDownSince = 0, lastRefresh = 0, noTaskSince = 0, blockedSince = 0, blockedIdx = 0, okSince = 0, lastSolverKick = 0, lastBrowserStart = 0;
+  log('ecnl local supervisor started'); keepAwake(); setInterval(keepAwake, 60000); setTimeout(ensureGuardian, 20000); setInterval(ensureGuardian, 60000);   // re-check every minute: if the shared one died (or its owner stopped), this account starts it
+  let adwallStreak = 0, lastAdwall = 0, cannotLookSince = 0, refreshStreak = 0, portDownSince = 0, lastRefresh = 0, noTaskSince = 0, blockedSince = 0, blockedIdx = 0, okSince = 0, lastSolverKick = 0, lastBrowserStart = 0;
   const bye = () => { process.exit(0); };
   process.on('SIGINT', bye); process.on('SIGTERM', bye);
   for (;;) {
@@ -120,7 +138,8 @@ async function look() {
     }
     portDownSince = 0; startSolver();
     const l = await look();
-    if (!l || l.none) { sup.state = 'cannot_look'; saveSup(); if (l && l.browser) await l.browser.close().catch(() => {}); await sleep(5000); continue; }
+    if (!l || l.none) { sup.state = 'cannot_look'; saveSup(); if (!cannotLookSince) cannotLookSince = now; else if (now - cannotLookSince > 120000) { cannotLookSince = 0; killBrowser('browser did not answer for 2 min'); } if (l && l.browser) await l.browser.close().catch(() => {}); await sleep(5000); continue; }
+    cannotLookSince = 0;
     const s = l.snap, st = readStats(); let wait = 5000;
     try {
       if (s.login) { sup.state = 'login_required'; sup.note = 'waiting for the owner to sign in'; noTaskSince = 0; }
@@ -136,9 +155,13 @@ async function look() {
         if (now - noTaskSince > 60000 && now - lastRefresh > 60000) { lastRefresh = now; sup.refreshes++; log('not on colors page for 60 s -> opening it'); await l.page.goto(TASK_URL, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); }
       } else if (!s.hasTask) {
         sup.state = 'no_task'; if (!noTaskSince) noTaskSince = now;
-        if (now - noTaskSince > STUCK_MS && now - lastRefresh > 60000) { lastRefresh = now; sup.refreshes++; log('no question for 3 min -> refresh'); await l.page.goto(TASK_URL, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); }
+        if (now - noTaskSince > STUCK_MS && now - lastRefresh > 60000) { lastRefresh = now; sup.refreshes++; refreshStreak++; log(`no question for 3 min -> refresh (#${refreshStreak} in a row)`); if (refreshStreak >= 4) { refreshStreak = 0; killBrowser('page never came back after 4 refreshes'); } else if (refreshStreak >= 2) await hardReload(l.page); else await l.page.goto(TASK_URL, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); }
+      } else if (s.adwall) {
+        // the site shows 'ad blocker detected - the ad provider did not load' and holds the task. Reload (same as its own reload button); if it keeps coming, restart the browser.
+        sup.state = 'adwall'; sup.note = 'site says the ad provider did not load';
+        if (now - lastAdwall > 45000) { lastAdwall = now; adwallStreak++; sup.refreshes++; log(`site shows the ad-provider wall (#${adwallStreak} in a row) -> reload`); if (adwallStreak >= 3) { adwallStreak = 0; killBrowser('ad-provider wall came back 3 times'); } else await l.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); }
       } else {
-        noTaskSince = 0; if (sup.state !== 'ok') okSince = now; sup.state = 'ok'; sup.note = '';
+        adwallStreak = 0; noTaskSince = 0; refreshStreak = 0; if (sup.state !== 'ok') okSince = now; sup.state = 'ok'; sup.note = '';
         if (blockedSince) { log(`BLOCK ended after ${Math.round((now - blockedSince) / 1000)} s`); blockedSince = 0; blockedIdx = 0; }
         const lastAns = Math.max((st && st.lastAnswerAt) || 0, okSince) || now;
         if (now - lastAns > STUCK_MS && now - lastRefresh > 60000 && !solverStop) { lastRefresh = now; sup.refreshes++; log('question showing but no answer for 3 min -> reload'); await l.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); }

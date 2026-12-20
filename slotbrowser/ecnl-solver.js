@@ -53,7 +53,7 @@ const save = (status, note) => { if (status) stats.status = status; if (note !==
 
 // ---- page access: one short touch (connect -> run -> disconnect). Uses a raw CDP session because ad frames confuse page.evaluate.
 async function touch(fn) {
-  const browser = await chromium.connectOverCDP(CDP, { timeout: 8000 });
+  const browser = await chromium.connectOverCDP(CDP, { timeout: 25000 });
   try {
     const ctx = browser.contexts()[0];
     const page = ctx.pages().find(p => /ecnlmediamarket\.com/.test(p.url())) || ctx.pages()[0];

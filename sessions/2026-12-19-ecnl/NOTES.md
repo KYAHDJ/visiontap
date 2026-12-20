@@ -155,3 +155,15 @@ Owner rule kept: the assistant never types passwords; the owner signed in to A1 
 - Payouts seen ("Cap reached - P... added"): about P3.0-3.3 per 250-answer cycle on every account (A1 3.27, 3.045, ~3.03, 3.025; A2 ~3.08, ~3.11, ~3.03; A3 ~3.08; A4 ~3.06). Wallet totals as shown by the page: A1 15.38, A2 12.49, A3 162.5, A4 276.94 (A3/A4 had older balances). These are page numbers, NOT confirmed cash-outs.
 - Rough pace: each account ~16 s/answer -> ~66 min/cycle -> ~P65-70/day -> ~P450-490/week per account, ~P1,800-2,000/week for 4 (projection from this run only).
 - Still unverified: actual cash-out, daily caps, long-term stability past a day, memory headroom if the PC is used heavily at the same time.
+
+## Update 11 (2026-12-20): what broke, and the automatic safety net
+Found at 20:24 on 12-20 (PC had rebooted at 16:50): free RAM ~0.02 GB, A1/A3 stuck on "Loading...", answerers erroring on 8 s CDP timeouts, almost no answers for hours.
+Fixes now in the code:
+- Brave memory savers (supervisor LOW_MEM): --enable-low-end-device-mode, site isolation off (no process per ad iframe), --renderer-process-limit=2, JS heap 384 MB. 30 -> 24 Brave processes; free RAM 0.02 -> ~0.6 GB with 4 accounts. Nothing is blocked; ads still load.
+- LESSON: do NOT add --disable-background-networking / --disable-component-update: with them Brave blocked googlesyndication instantly (0 bytes), the site showed "ad blocker detected - the ad provider didn't load on your network" and held the task (answers not counted). Removed; ads load again.
+- Supervisor repair ladder: 2 refreshes -> hard reload (ignore cache) -> 4 refreshes in a row = restart the account's browser; browser unreachable 2 min = restart it; ad-provider wall detected = reload, 3 in a row = restart browser. Answerer CDP connect timeout 8 s -> 25 s.
+- NEW ecnl-guardian.js (hidden, one process, started by the launcher and re-started by any supervisor; it restarts any dead supervisor): every 30 s per account: supervisor gone -> relaunch; no heartbeat 4 min -> kill + relaunch; no answer 10 min (site not blocking, owner not needed) -> restart browser, then restart whole account every further 10 min; Windows free RAM < 150 MB for 3 min -> restart the heaviest account's browser (max 1 per 10 min). Log state/ecnl-guardian.log, state/ecnl-guardian.json. `ecnl-local-multi.js stop` kills the guardian first.
+- Tested: killed A3's supervisor -> guardian relaunched it within 2 min; killed A4's browser -> supervisor restarted it in 4 s, window placed, still signed in.
+- Double-click launchers (no windows): "Start ECNL 4 Accounts.vbs" / "Stop ECNL 4 Accounts.vbs" in C:\VisionTap and on the Desktop; start script ecnl-start-4.ps1 puts the browsers on Windows desktop 2.
+- Limits: a restarted browser reopens on the CURRENT desktop (Windows gives no safe way to move it back). Not covered: PC reboot/sleep (needs the Start launcher or an auto-start at login), sign-in lost (owner signs in again), human check.
+- Memory: 4 accounts on this 7.7 GB laptop (with the Claude app open, ~1 GB) is at the limit; the guardian recycles browsers to cope.
