@@ -308,3 +308,7 @@ result); (C) run it on an always-on device with a home internet connection.
 - Not verified: ECNL services state on MAIN; solver not run today. `gh` not logged in.
 - 2026-12-19 update: one full 250-answer cycle by hand = **P3.262** ("Cap reached"), counter resets to 0/250. Site lock 13 s per question.
   Solver pace ~60 min/cycle -> ~P78/day, ~P548/week per account (projection). Ads may be hidden visually only (see CLAUDE.md 4c). Details: `sessions/2026-12-19-ecnl/NOTES.md`.
+
+---
+## ECNL local 4-account run (2026-12-19/20) - pointer
+Everything about the local Windows run (design, files, lessons, measured payouts ~P3.0-3.3 per 250 answers, open items) is in `sessions/2026-12-19-ecnl/HANDOFF.md` and `sessions/2026-12-19-ecnl/NOTES.md`. Owner rules: `CLAUDE.md` section 4d.

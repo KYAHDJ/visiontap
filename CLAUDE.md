@@ -82,3 +82,9 @@ checklists. Keep it updated in the same session whenever something changes.
   (extension: `sessions/2026-12-19-ecnl/ecnl-ad-hide-ext/`, not installed anywhere yet).
 - Today's record: `sessions/2026-12-19-ecnl/NOTES.md` (branch `ecnl-answerer-2026-12-19`).
 - 2026-12-19 result: 250 correct answers = P3.262 (one cycle); ~14-15 s/answer with a solver (13 s site lock).
+
+## 4d. ECNL LOCAL 4-ACCOUNT RUN (2026-12-19/20) - read `sessions/2026-12-19-ecnl/HANDOFF.md`
+- 4 ECNL accounts run on the owner's Windows laptop (ports 9333-9336, app-style 340 px Brave windows on desktop 2, all helpers hidden).
+- Start/stop by double-click: `Start ECNL 4 Accounts.vbs` / `Stop ECNL 4 Accounts.vbs` (C:\VisionTap + Desktop). Code: `slotbrowser/ecnl-local-multi.js`, `ecnl-local-supervisor.js`, `ecnl-guardian.js` (safety net), `ecnl-solver.js`, `ecnl-start-4.ps1`.
+- NEVER add Brave flags `--disable-background-networking` / `--disable-component-update` (ads get blocked -> site refuses answers). Memory is the limit (7.7 GB laptop).
+- The owner signed in himself; the assistant never types passwords. Full record: `NOTES.md` Updates 1-11.
