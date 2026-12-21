@@ -46,3 +46,8 @@ All 4 accounts running and answering on desktop 2, 340 px windows, hidden helper
 ## 7. Update 2026-12-20 21:07 - two more fixes (commit after fb09c6b)
 - `ecnl-vision.js`: scribbles can glue a shape to a line so it is rejected as "too big" (picture then read as 34 shapes, rows 12,12,10 -> answerer stopped, exit 3). Fallback: when two rows have 12 shapes and the third 9-11, the missing spots are filled from the column spacing of the full rows (every found item must match a column, else no guess). Tested on the failing sample (now 36, #31 = orange, correct) and 25 older samples (no regression). Cells carry `filled:true`.
 - `ecnl-local-supervisor.js`: an on-purpose answerer stop (exit 3 = unclear picture/colour/number, exit 2 = site said wrong) no longer stops the account for good: it reloads the page (new question) and restarts the answerer after 20 s; budget per hour = 8 x exit 3 and 3 x exit 2, beyond that it waits for the owner (state needs_owner). Log line: "answerer stopped on purpose ... new question + restart".
+
+## 8. Update 2026-12-21 - freeze fix (details NOTES.md Update 12)
+- The page froze ~61 min after each browser start (JS memory grows). Supervisor now reloads the page right after an answer when it is 40 min old or > 200 MB; all CDP calls have time limits (look 30 s, answerer touch 40 s); a frozen browser restarts after 1 min.
+- One supervisor per account (`supervisor.pid` lock); the launcher adopts a running one.
+- The laptop sleeping (lid / Sleep button) stops everything; keep-awake cannot prevent that. Lid setting = owner's choice.

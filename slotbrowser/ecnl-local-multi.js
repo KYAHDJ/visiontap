@@ -43,6 +43,9 @@ function start(n, grid) {
   for (let i = 0; i < n; i++) {
     const a = acct(i), old = reg.accounts[a.name];
     if (old && alive(old.pid)) { console.log(`${a.name}: already running (supervisor ${old.pid})`); continue; }
+    // a supervisor may run that the registry does not know (started by a parallel launch): adopt it instead of starting a second one
+    const lockPid = (() => { try { const p = Number(fs.readFileSync(path.join(a.dir, 'supervisor.pid'), 'utf8')); const sj = readJson(path.join(a.dir, 'supervisor.json')) || {}; return p && alive(p) && Date.now() - (sj.updatedAt || 0) < 300000 ? p : 0; } catch (_) { return 0; } })();
+    if (lockPid) { reg.accounts[a.name] = Object.assign({}, old || { port: a.port, dir: a.dir, window: slot(i, grid, area), startedAt: Date.now() }, { pid: lockPid }); console.log(`${a.name}: already running (supervisor ${lockPid}, adopted)`); continue; }
     const need = (i === 0 && !old) ? PER_ACCOUNT_MB : PER_ACCOUNT_MB;
     if (!process.env.VT_FORCE && !browserUp(a.port) && freeMB - started * PER_ACCOUNT_MB < need) { console.log(`${a.name}: NOT started - only ${Math.round(freeMB - started * PER_ACCOUNT_MB)} MB free, needs about ${need} MB (close other programs, or set VT_FORCE=1)`); continue; }
     if (started > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3500);   // stagger so the accounts share ONE keep-awake

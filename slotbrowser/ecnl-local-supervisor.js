@@ -21,11 +21,39 @@ const WIN = (process.env.VT_WINDOW || '').split(',').map(Number).filter(n => !is
 const PROFILE = process.env.VT_ECNL_PROFILE || path.join(STATE_DIR, 'brave-profile');
 const TASK_URL = 'https://ecnlmediamarket.com/dashboard/tasks/colors';
 const STUCK_MS = Number(process.env.VT_STUCK_MS || 180000);
+// 2026-12-21: the page froze about 61 min after every browser start (all CDP calls hung, answers stopped, the supervisor itself hung waiting).
+// Fix: fresh page every FRESH_MS (or when the page's JS memory passes FRESH_HEAP_MB), done right after an answer so no question is lost,
+// and a time limit on every look so a frozen page is noticed within a minute instead of hanging forever.
+const FRESH_MS = Number(process.env.VT_FRESH_MS || 40 * 60000);
+const FRESH_HEAP_MB = Number(process.env.VT_FRESH_HEAP_MB || 200);
+const LOOK_TIMEOUT_MS = 30000;
+const withTimeout = (p, ms, what) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${what} timed out after ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(t)); };
 const SCHEDULE = [30000, 25000, 20000, 15000];
 const STATS_FILE = path.join(STATE_DIR, 'ecnl_stats.json');
 const SUP_FILE = path.join(STATE_DIR, 'supervisor.json');
 const LOG = path.join(STATE_DIR, 'supervisor.log');
 fs.mkdirSync(STATE_DIR, { recursive: true });
+
+// 2026-12-21: ONE supervisor per account. Two (guardian relaunch racing another start) fought over the same browser: double answers, extra restarts.
+// supervisor.pid = the owner of this account. Another live one with a fresh heartbeat (< 5 min) -> this one quits at once.
+const LOCK = path.join(STATE_DIR, 'supervisor.pid');
+function otherSupervisor() {
+  try {
+    const pid = Number(fs.readFileSync(LOCK, 'utf8')); if (!pid || pid === process.pid) return 0;
+    process.kill(pid, 0);   // throws when that process is gone
+    let beat = fs.statSync(LOCK).mtimeMs; try { beat = Math.max(beat, JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'supervisor.json'), 'utf8')).updatedAt || 0); } catch (_) {}
+    return Date.now() - beat < 300000 ? pid : 0;
+  } catch (_) { return 0; }
+}
+function takeLock() {
+  for (let i = 0; i < 3; i++) {
+    try { const fd = fs.openSync(LOCK, 'wx'); fs.writeSync(fd, String(process.pid)); fs.closeSync(fd); return true; }
+    catch (_) { const o = otherSupervisor(); if (o) { console.log(`another supervisor (${o}) already runs this account - quitting`); return false; } try { fs.unlinkSync(LOCK); } catch (_) {} }
+  }
+  return false;
+}
+if (!takeLock()) process.exit(0);
+process.on('exit', () => { try { if (Number(fs.readFileSync(LOCK, 'utf8')) === process.pid) fs.unlinkSync(LOCK); } catch (_) {} });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const d2 = n => String(n).padStart(2, '0');
@@ -113,8 +141,16 @@ async function placeWindow(ctx, page) {
   try { const cs = await ctx.newCDPSession(page); const w = await cs.send('Browser.getWindowForTarget'); await cs.send('Browser.setWindowBounds', { windowId: w.windowId, bounds: { left: WIN[0], top: WIN[1], width: WIN[2], height: WIN[3], windowState: 'normal' } }); await cs.detach().catch(() => {}); log(`window placed at ${WIN.join(',')}`); } catch (e) { log('could not place window: ' + e.message); }
 }
 async function look() {
+  let browser = null;
+  // the whole look has a time limit: a frozen page used to hang this forever (supervisor frozen -> guardian kill after 4 min)
+  const r = await withTimeout(lookInner(b => { browser = b; }), LOOK_TIMEOUT_MS, 'look').catch(e => { log('page did not answer: ' + e.message); return null; });
+  if (!r && browser) withTimeout(browser.close(), 5000, 'close').catch(() => {});
+  return r;
+}
+async function lookInner(setB) {
   let browser;
   try { browser = await chromium.connectOverCDP(CDP, { timeout: 20000 }); } catch (_) { return null; }
+  setB(browser);
   try {
     const ctx = browser.contexts()[0]; const all = ctx.pages();
     const main = all.find(x => /ecnlmediamarket\.com/.test(x.url())) || all[0];
@@ -126,13 +162,15 @@ async function look() {
     await sess.detach().catch(() => {});
     const snap = r && r.result && r.result.value ? JSON.parse(r.result.value) : null;
     if (!snap || snap.err) return { browser, page: main, snap: { url: main.url(), hasTask: false, blocked: true, human: false, login: false } };
+    try { const hs = await ctx.newCDPSession(main); const h = await hs.send('Runtime.getHeapUsage'); await hs.detach().catch(() => {}); snap.heapMB = Math.round(h.usedSize / 1048576); } catch (_) {}
     return { browser, page: main, snap };
   } catch (e) { await browser.close().catch(() => {}); return null; }
 }
 
 (async () => {
   log('ecnl local supervisor started'); keepAwake(); setInterval(keepAwake, 60000); setTimeout(ensureGuardian, 20000); setInterval(ensureGuardian, 60000);   // re-check every minute: if the shared one died (or its owner stopped), this account starts it
-  let adwallStreak = 0, lastAdwall = 0, cannotLookSince = 0, refreshStreak = 0, portDownSince = 0, lastRefresh = 0, noTaskSince = 0, blockedSince = 0, blockedIdx = 0, okSince = 0, lastSolverKick = 0, lastBrowserStart = 0;
+  let adwallStreak = 0, lastAdwall = 0, cannotLookSince = 0, refreshStreak = 0, portDownSince = 0, lastRefresh = 0, noTaskSince = 0, blockedSince = 0, blockedIdx = 0, okSince = 0, lastSolverKick = 0, lastBrowserStart = 0, pageFreshAt = Date.now(), lastHeapLog = 0;
+  const closeB = b => withTimeout(b.close(), 5000, 'close').catch(() => {});
   const bye = () => { process.exit(0); };
   process.on('SIGINT', bye); process.on('SIGTERM', bye);
   for (;;) {
@@ -140,15 +178,16 @@ async function look() {
     if (!(await portUp())) {
       if (!portDownSince) portDownSince = now;
       sup.state = 'browser_down'; saveSup();
-      if (now - lastBrowserStart > 30000 && (now - portDownSince > 10000 || !lastBrowserStart)) { lastBrowserStart = now; placed = false; startBrowser(); }
+      if (now - lastBrowserStart > 30000 && (now - portDownSince > 10000 || !lastBrowserStart)) { lastBrowserStart = now; placed = false; pageFreshAt = now; startBrowser(); }
       await sleep(4000); continue;
     }
     portDownSince = 0; startSolver();
     const l = await look();
-    if (!l || l.none) { sup.state = 'cannot_look'; saveSup(); if (!cannotLookSince) cannotLookSince = now; else if (now - cannotLookSince > 120000) { cannotLookSince = 0; killBrowser('browser did not answer for 2 min'); } if (l && l.browser) await l.browser.close().catch(() => {}); await sleep(5000); continue; }
+    if (!l || l.none) { sup.state = 'cannot_look'; saveSup(); if (!cannotLookSince) cannotLookSince = now; else if (now - cannotLookSince > 60000) { cannotLookSince = 0; killBrowser('browser did not answer for 1 min'); } if (l && l.browser) await closeB(l.browser); await sleep(5000); continue; }
     cannotLookSince = 0;
-    if (reloadRequested) { reloadRequested = false; await hardReload(l.page); await l.browser.close().catch(() => {}); await sleep(4000); continue; }
+    if (reloadRequested) { reloadRequested = false; pageFreshAt = now; await hardReload(l.page); await closeB(l.browser); await sleep(4000); continue; }
     const s = l.snap, st = readStats(); let wait = 5000;
+    if (s.heapMB != null) { sup.heapMB = s.heapMB; sup.pageAgeMin = Math.round((now - pageFreshAt) / 60000); if (now - lastHeapLog > 600000) { lastHeapLog = now; log(`page memory ${s.heapMB} MB, page age ${sup.pageAgeMin} min`); } }
     try {
       if (s.login) { sup.state = 'login_required'; sup.note = 'waiting for the owner to sign in'; noTaskSince = 0; }
       else if (s.human) { sup.state = 'human_check'; sup.note = 'human check on screen - owner does it'; noTaskSince = 0; }
@@ -172,9 +211,18 @@ async function look() {
         adwallStreak = 0; noTaskSince = 0; refreshStreak = 0; if (sup.state !== 'ok') okSince = now; sup.state = 'ok'; sup.note = '';
         if (blockedSince) { log(`BLOCK ended after ${Math.round((now - blockedSince) / 1000)} s`); blockedSince = 0; blockedIdx = 0; }
         const lastAns = Math.max((st && st.lastAnswerAt) || 0, okSince) || now;
-        if (now - lastAns > STUCK_MS && now - lastRefresh > 60000 && !solverStop) { lastRefresh = now; sup.refreshes++; log('question showing but no answer for 3 min -> reload'); await l.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); }
+        if (now - lastAns > STUCK_MS && now - lastRefresh > 60000 && !solverStop) { lastRefresh = now; pageFreshAt = now; sup.refreshes++; log('question showing but no answer for 3 min -> reload'); await l.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); }
+        else {
+          // planned fresh page (prevents the ~61 min freeze): right after an answer, so no question is lost; forced if no answer comes for 10 more min
+          const age = now - pageFreshAt, justAnswered = st && st.lastAnswerAt && now - st.lastAnswerAt < 7000, heavy = (s.heapMB || 0) > FRESH_HEAP_MB;
+          if (!solverStop && ((justAnswered && (age > FRESH_MS || heavy)) || age > FRESH_MS + 600000)) {
+            lastRefresh = now; pageFreshAt = now; sup.freshReloads = (sup.freshReloads || 0) + 1;
+            log(`planned fresh page (age ${Math.round(age / 60000)} min, page memory ${s.heapMB ?? '?'} MB) -> reload`);
+            await l.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+          }
+        }
       }
-    } finally { await l.browser.close().catch(() => {}); }
+    } finally { await closeB(l.browser); }
     // answerer alive but silent for 2 min (not waiting for the owner) -> restart it
     if (solver && st && now - solverStartedAt > 120000 && now - (st.updatedAt || 0) > 120000 && now - lastSolverKick > 120000 && !['login_required', 'needs_owner'].includes(st.status)) { lastSolverKick = now; log('answerer silent for 2 min -> restarting it'); try { solver.kill(); } catch (_) {} }
     saveSup(); await sleep(wait);

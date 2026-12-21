@@ -52,9 +52,17 @@ const stats = { startedAt: Date.now(), updatedAt: Date.now(), status: 'starting'
 const save = (status, note) => { if (status) stats.status = status; if (note !== undefined) stats.note = note; stats.updatedAt = Date.now(); try { fs.writeFileSync(STATS + '.tmp', JSON.stringify(stats)); fs.renameSync(STATS + '.tmp', STATS); } catch (_) {} };
 
 // ---- page access: one short touch (connect -> run -> disconnect). Uses a raw CDP session because ad frames confuse page.evaluate.
+// 2026-12-21: a frozen page made touches hang forever (answerer silent, no error). Every touch now has a 40 s limit -> error -> retry / exit 1 -> restart.
+const TOUCH_LIMIT_MS = 40000;
 async function touch(fn) {
   const browser = await chromium.connectOverCDP(CDP, { timeout: 25000 });
+  let t;
   try {
+    return await Promise.race([touchInner(browser, fn), new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`page did not answer for ${TOUCH_LIMIT_MS / 1000} s`)), TOUCH_LIMIT_MS); })]);
+  } finally { clearTimeout(t); await Promise.race([browser.close().catch(() => {}), sleep(5000)]); }
+}
+async function touchInner(browser, fn) {
+  {
     const ctx = browser.contexts()[0];
     const page = ctx.pages().find(p => /ecnlmediamarket\.com/.test(p.url())) || ctx.pages()[0];
     if (!page) throw new Error('no page');
@@ -65,7 +73,7 @@ async function touch(fn) {
       return r.result.value;
     };
     return await fn({ page, ev, sess });
-  } finally { await browser.close().catch(() => {}); }
+  }
 }
 
 const SNAP = `(()=>{const img=document.querySelector('img[alt^="Task question"]');const t=document.body?document.body.innerText:'';

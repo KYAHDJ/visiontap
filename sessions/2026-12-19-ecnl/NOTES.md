@@ -167,3 +167,15 @@ Fixes now in the code:
 - Double-click launchers (no windows): "Start ECNL 4 Accounts.vbs" / "Stop ECNL 4 Accounts.vbs" in C:\VisionTap and on the Desktop; start script ecnl-start-4.ps1 puts the browsers on Windows desktop 2.
 - Limits: a restarted browser reopens on the CURRENT desktop (Windows gives no safe way to move it back). Not covered: PC reboot/sleep (needs the Start launcher or an auto-start at login), sign-in lost (owner signs in again), human check.
 - Memory: 4 accounts on this 7.7 GB laptop (with the Claude app open, ~1 GB) is at the limit; the guardian recycles browsers to cope.
+
+## Update 12 (2026-12-21): why accounts stalled / "only 3 windows", and the automatic fixes
+What was found (logs + Windows event log):
+1. **Page freeze ~61 min after every browser start.** Each account's ECNL page froze about 61 min after its browser started (A1 18:40 -> 19:41, A4 19:31 -> 20:32, A2 19:42 -> 20:43, all four 20:43 -> 21:42). Page JS memory grows ~5-10 MB/min (A1: 17 -> 49 MB in 5 min); with the 384 MB JS heap cap the page then hangs. Every CDP call then hung with NO time limit, so the answerer went silent and the supervisor froze too; the guardian only caught it after 4-10 min, and some accounts sat 1-2 h without answers.
+2. **Two supervisors per account.** A guardian relaunch can race another start -> two supervisors + two answerers on one browser (double answers, double browser restarts). Seen today.
+3. **The laptop went to sleep**: 12-20 21:09 -> 12-21 09:44 (12.5 h, nothing ran) and 12-21 14:51 -> 15:54. The keep-awake stops idle sleep only, not lid-close / Sleep button. Power plan = Power Saver. Fixing this needs a Windows power setting (owner decides).
+4. "Only 3 windows": at that moment A4's browser was down (its frozen supervisor had just been killed; the guardian's relaunch waits up to 60 s). All 4 windows were on desktop 2 when checked.
+Fixes (code):
+- `ecnl-local-supervisor.js`: planned **fresh page** (reload right after an answer) when the page is 40 min old or its JS memory > 200 MB (`VT_FRESH_MS`, `VT_FRESH_HEAP_MB`); forced 10 min later if no answer comes. Logs `page memory N MB, page age M min` every 10 min. Every look has a 30 s limit; browser not answering for 1 min (was 2) -> restart it.
+- **One supervisor per account**: lock file `state/<acct>/supervisor.pid` (+ fresh heartbeat). A second one quits at once; the launcher adopts a running one instead of starting another.
+- `ecnl-solver.js`: every page touch has a 40 s limit (was: could hang forever).
+Tested live: froze A1's page on purpose at 21:50:43 -> browser restarted 21:52:20 -> answering again 21:53:19. Second supervisor refused; launcher adopted all 4. Helpers restarted without closing the browsers (sign-ins kept).
